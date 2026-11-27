@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS déclenché par le mouvement · Nobel Djessou</title>
+<style>
+  :root { --bg: #ffffff; --surface: #f4f6f9; --line: #dde2ea; --fg: #111111; --muted: #55595c; --primary: #003388; --accent: #0073aa; --ok: #1e7b4a; --err: #b02a37; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  .notice { background: var(--surface); color: var(--muted); font-size: 14px; padding: 8px 16px; text-align: center; border-bottom: 1px solid var(--line); }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 32px 0 8px; color: var(--primary); }
+  h2 { font-size: 22px; margin: 48px 0 12px; color: var(--primary); }
+  .lead { font-size: 18px; color: var(--muted); }
+  a { color: var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 24px 0; }
+  .kpi { background: var(--surface); border-radius: 8px; padding: 14px 16px; border-top: 3px solid var(--primary); }
+  .kpi b { display: block; font-size: 26px; color: var(--primary); font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; margin: 8px 0 16px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num, th.num { text-align: right; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0 20px; }
+  .controls label { display: block; font-size: 14px; color: var(--muted); }
+  input, select { font: inherit; width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--fg); }
+  .bar { display: grid; grid-template-columns: minmax(120px, 230px) 1fr 90px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
+  .bar div { height: 18px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+  .bar.gated div { background: var(--primary); }
+  .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  ul li { margin: 6px 0; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 560px) { .bar { grid-template-columns: 1fr 70px; } .bar div { grid-column: 1 / -1; grid-row: 2; } }
+</style>
+</head>
+<body>
+<div class="notice">Projet personnel. Données publiques uniquement (UCI HAR, fiches techniques u-blox, Semtech et ST).</div>
+<main>
+  <h1>Allumer le GPS seulement quand le traceur bouge</h1>
+  <p class="lead">Sur un traceur LoRaWAN à batterie, chaque position coûte un fix GNSS et un envoi radio. Un calendrier fixe gaspille des fix à l'arrêt, ou envoie des positions périmées. Combien fait gagner un déclenchement par le mouvement, et un petit réseau de neurones sur le microcontrôleur fait-il mieux qu'un seuil sur l'accéléromètre ?</p>
+
+  <div class="kpis" id="kpis"></div>
+
+  <h2>Les deux détecteurs</h2>
+  <p>Fenêtres de 2,56 s d'accéléromètre 3 axes à 25 Hz (UCI HAR, smartphone à la ceinture), testées sur 9 personnes jamais vues à l'entraînement. Trois états : arrêt, marche, escaliers.</p>
+  <div class="table-wrap"><table id="det"></table></div>
+
+  <h2>Rejeu des personnes de test</h2>
+  <p>Même rafraîchissement en mouvement (60 s) pour le calendrier fixe et le calendrier déclenché : fix au départ (2 fenêtres en mouvement), toutes les 60 s en mouvement, un dernier à l'arrêt (3 fenêtres immobiles), rien à l'arrêt.</p>
+  <div class="table-wrap"><table id="replay"></table></div>
+
+  <h2>Énergie par jour : à vous de régler la journée</h2>
+  <p class="muted">Coûts par position tirés des fiches techniques (fix GNSS MAX-M10S, émission SX1276 à +13 dBm, accéléromètre LIS2DW12). Le profil de journée et la batterie sont des hypothèses.</p>
+  <div class="controls">
+    <label>Trajets par jour<input id="ep" type="number" min="1" max="200" step="1"></label>
+    <label>Heures en mouvement par jour<input id="mh" type="number" min="0.1" max="23" step="0.1"></label>
+    <label>Facteur d'étalement<select id="sf"><option value="SF7">SF7 (passerelle proche)</option><option value="SF12">SF12 (portée maximale)</option></select></label>
+    <label>Démarrage GNSS<select id="ttff"><option value="hot">à chaud (1 s)</option><option value="cold">à froid (29 s)</option></select></label>
+    <label>Batterie, exemple (Wh)<input id="wh" type="number" min="0.1" step="0.1" value="10"></label>
+  </div>
+  <div id="bars"></div>
+  <p class="muted" id="days"></p>
+
+  <h2>Ce que ça montre</h2>
+  <ul>
+    <li><b>Le gain vient du déclenchement, pas du modèle.</b> Le premier fix de chaque trajet part après une fenêtre au lieu d'attendre le créneau suivant, et rien n'est envoyé à l'arrêt.</li>
+    <li><b>Ici, le seuil suffit pour démarrer et s'arrêter.</b> Il tourne dans l'accéléromètre, microcontrôleur endormi. Le CNN fait quelques confusions arrêt/escaliers qui deviennent de faux départs.</li>
+    <li><b>Ce que le CNN ajoute : le contexte.</b> Il reconnaît les escaliers, ce qu'un seuil ne sait pas faire. Un changement d'étage est une bonne raison de relancer un scan Wi-Fi ou BLE en intérieur.</li>
+    <li><b>La radio peut coûter plus que le fix.</b> En SF12, un envoi de 11 octets coûte plus qu'un fix GNSS à chaud.</li>
+  </ul>
+
+  <h2>Limites</h2>
+  <ul>
+    <li>Smartphone à la ceinture en laboratoire : « arrêt » veut dire assis, debout ou allongé. Une palette dans un camion moteur tournant ou une machine qui vibre donneraient des signaux très différents.</li>
+    <li>Le protocole change d'activité toutes les 15 à 60 s : les chiffres par trajet ont un sens, pas les chiffres par heure. Le taux de faux départs du CNN repose sur deux événements.</li>
+    <li>Valeurs typiques des fiches techniques, aucune mesure sur carte. L'énergie du microcontrôleur pour le CNN, les veilles, les fenêtres de réception et le join LoRaWAN ne sont pas comptés.</li>
+  </ul>
+
+  <footer>
+    Nobel Djessou ·
+    <a href="https://github.com/profirst30/motion-gated-gps">code sur GitHub</a> ·
+    <a href="https://www.linkedin.com/in/nobel-djessou/">LinkedIn</a><br>
+    Données : UCI HAR (Anguita et al., ESANN 2013), usage non commercial.
+  </footer>
+</main>
+<script>
+const fr = (x, d = 0) => x.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = x => fr(100 * x, 1) + ' %';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NAMES = { 'fixed every 60 s': 'fixe, toutes les 60 s', 'fixed every 15 min': 'fixe, toutes les 15 min',
+  'motion-gated (threshold)': 'déclenché, seuil', 'motion-gated (cnn_int8)': 'déclenché, CNN INT8', 'motion-gated (oracle)': 'déclenché, vraies étiquettes' };
+
+fetch('results.json').then(r => r.json()).then(r => {
+  const d = r.detectors, c = d.cnn_int8, st = c.stedgeai || {}, rp = r.replay, e = r.energy, s = r.settings;
+  const fixed = rp['fixed every 60 s'], gt = rp['motion-gated (threshold)'];
+  document.getElementById('kpis').innerHTML = [
+    [fr(gt.median_delay_s, 1) + ' s', 'délai médian du premier fix d\'un trajet, déclenché (contre ' + fr(fixed.median_delay_s, 1) + ' s en fixe)'],
+    [fixed.fixes_while_still + ' / ' + fixed.fixes, 'fix pris à l\'arrêt par le calendrier fixe de 60 s'],
+    [fr(st.total_flash_bytes / 1024, 1) + ' Ko', 'de flash pour le CNN INT8 avec son runtime (STEdgeAI, STM32), ' + fr(st.total_ram_bytes / 1024, 1) + ' Ko de RAM'],
+  ].map(([v, t]) => `<div class="kpi"><b>${v}</b>${t}</div>`).join('');
+
+  document.getElementById('det').innerHTML = '<tr><th>détecteur</th><th class="num">arrêt / mouvement (exactitude équilibrée)</th><th class="num">3 états</th><th>taille</th></tr>' +
+    `<tr><td>seuil sur l'écart-type de |a| (${fr(d.threshold.threshold_g, 3)} g)</td><td class="num">${pct(d.threshold.balanced_accuracy)}</td><td class="num">n/a</td><td>1 valeur, dans l'accéléromètre</td></tr>` +
+    `<tr><td>CNN INT8 (${c.parameters} paramètres)</td><td class="num">${pct(c.balanced_accuracy)}</td><td class="num">${pct(c.accuracy_3_states)} (escaliers ${pct(c.stairs_recall)})</td><td>${fr(c.tflite_bytes)} o TFLite, ${esc(st.macc || '?')} MACC</td></tr>`;
+
+  document.getElementById('replay').innerHTML = '<tr><th>calendrier</th><th class="num">fix</th><th class="num">dont à l\'arrêt</th><th class="num">trajets avec un fix</th><th class="num">délai médian</th><th class="num">âge p95 en mouvement</th></tr>' +
+    Object.entries(rp).map(([k, v]) => `<tr><td>${esc(NAMES[k] || k)}</td><td class="num">${v.fixes}</td><td class="num">${v.fixes_while_still}</td><td class="num">${v.episodes_with_fix}/${v.episodes}</td><td class="num">${v.median_delay_s == null ? 'n/a' : fr(v.median_delay_s, 1) + ' s'}</td><td class="num">${fr(v.p95_staleness_s)} s</td></tr>`).join('');
+
+  const ep = document.getElementById('ep'), mh = document.getElementById('mh');
+  ep.value = s.profile.episodes_per_day; mh.value = s.profile.moving_hours_per_day;
+  function update() {
+    const E = Math.max(1, +ep.value || 1), H = Math.min(23, Math.max(0.1, +mh.value || 0.1));
+    const sf = document.getElementById('sf').value, cold = document.getElementById('ttff').value === 'cold';
+    const repJ = ((cold ? e.gnss_fix_mj_cold : e.gnss_fix_mj_hot) + e.uplink_mj[sf]) / 1000;
+    const perEp = 2 + Math.floor(H * 3600 / E / s.period_s);  // same rule as day_reports() in src/run.py
+    const gated = k => (E * perEp + r.gating_rates[k].false_starts_per_still_hour * (24 - H) * 2) * repJ + e.accelerometer_j_per_day;
+    const rows = [['fixe, toutes les 60 s', 86400 / s.period_s * repJ, false], ['fixe, toutes les 15 min', 86400 / s.slow_period_s * repJ, false],
+      ['déclenché, seuil', gated('threshold'), true], ['déclenché, CNN INT8', gated('cnn_int8'), true]];
+    const max = Math.max(...rows.map(x => x[1]));
+    document.getElementById('bars').innerHTML = rows.map(([n, j, g]) =>
+      `<div class="bar${g ? ' gated' : ''}"><span>${n}</span><div style="width:${(100 * j / max).toFixed(1)}%"></div><span>${fr(j, j < 10 ? 2 : 1)} J/j</span></div>`).join('');
+    const wh = Math.max(0.1, +document.getElementById('wh').value || 10) * 3600;
+    document.getElementById('days').textContent = 'Avec ' + fr(wh / 3600, 1) + ' Wh utiles, hors autodécharge et veilles : ' + rows.map(([n, j]) => n + ' ≈ ' + fr(wh / j) + ' jours').join(' · ') +
+      '. Le calendrier de 15 min ne prend un fix que dans ' + rp['fixed every 15 min'].episodes_with_fix + ' trajet(s) sur ' + rp['fixed every 15 min'].episodes + ' au rejeu.';
+  }
+  document.querySelectorAll('.controls input, .controls select').forEach(x => x.addEventListener('input', update));
+  update();
+}).catch(err => { document.getElementById('kpis').textContent = 'Résultats introuvables (results.json) : ' + err; });
+</script>
+</body>
+</html>

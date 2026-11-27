@@ -1,0 +1,158 @@
+{
+  "data": {
+    "train_windows": 7352,
+    "test_windows": 2947,
+    "test_subjects": 9,
+    "test_minutes": 62.9,
+    "test_still_hours": 0.555,
+    "states": [
+      "still",
+      "walking",
+      "stairs"
+    ],
+    "rate_hz": 25,
+    "window_s": 2.56,
+    "step_s": 1.28
+  },
+  "settings": {
+    "period_s": 60,
+    "slow_period_s": 900,
+    "k_on": 2,
+    "k_off": 3,
+    "profile": {
+      "episodes_per_day": 8,
+      "moving_hours_per_day": 2.0
+    },
+    "fix_payload_bytes": 11
+  },
+  "detectors": {
+    "threshold": {
+      "balanced_accuracy": 1.0,
+      "threshold_g": 0.11950215905904785
+    },
+    "cnn_fp32": {
+      "balanced_accuracy": 0.989423076923077,
+      "accuracy_3_states": 0.9552086868001357
+    },
+    "cnn_int8": {
+      "balanced_accuracy": 0.989423076923077,
+      "accuracy_3_states": 0.9552086868001357,
+      "stairs_recall": 0.9393939393939394,
+      "confusion_3_states": [
+        [
+          1527,
+          0,
+          33
+        ],
+        [
+          0,
+          451,
+          45
+        ],
+        [
+          0,
+          54,
+          837
+        ]
+      ],
+      "parameters": 835,
+      "tflite_bytes": 6272,
+      "pc_latency_us_median": 33.400021493434906,
+      "stedgeai": {
+        "macc": "24,811",
+        "weights (ro)": "916 B (916 B) (1 segment) / -2,424(-72.6%) vs float model",
+        "activations (rw)": "2,320 B (2.27 KiB) (1 segment) *",
+        "ram (total)": "2,320 B (2.27 KiB) = 2,320 + 0 + 0",
+        "total_flash_bytes": 12948,
+        "total_ram_bytes": 3040
+      }
+    }
+  },
+  "replay": {
+    "fixed every 60 s": {
+      "fixes": 63,
+      "fixes_while_still": 32,
+      "episodes": 18,
+      "episodes_with_fix": 18,
+      "median_delay_s": 22.4,
+      "p95_staleness_s": 56.32
+    },
+    "fixed every 15 min": {
+      "fixes": 5,
+      "fixes_while_still": 4,
+      "episodes": 18,
+      "episodes_with_fix": 1,
+      "median_delay_s": 16.64,
+      "p95_staleness_s": 800.0
+    },
+    "motion-gated (threshold)": {
+      "fixes": 53,
+      "fixes_while_still": 17,
+      "episodes": 18,
+      "episodes_with_fix": 18,
+      "median_delay_s": 1.28,
+      "p95_staleness_s": 56.32
+    },
+    "motion-gated (cnn_int8)": {
+      "fixes": 56,
+      "fixes_while_still": 20,
+      "episodes": 18,
+      "episodes_with_fix": 18,
+      "median_delay_s": 1.28,
+      "p95_staleness_s": 56.32
+    },
+    "motion-gated (oracle)": {
+      "fixes": 53,
+      "fixes_while_still": 17,
+      "episodes": 18,
+      "episodes_with_fix": 18,
+      "median_delay_s": 1.28,
+      "p95_staleness_s": 56.32
+    }
+  },
+  "gating_rates": {
+    "threshold": {
+      "false_starts": 0,
+      "false_starts_per_still_hour": 0.0
+    },
+    "cnn_int8": {
+      "false_starts": 2,
+      "false_starts_per_still_hour": 3.605769230769231
+    },
+    "oracle": {
+      "false_starts": 0,
+      "false_starts_per_still_hour": 0.0
+    }
+  },
+  "energy": {
+    "gnss_fix_mj_hot": 30.3,
+    "gnss_fix_mj_cold": 878.7,
+    "uplink_mj": {
+      "SF7": 5.904307199999999,
+      "SF12": 141.89936639999996
+    },
+    "report_mj": {
+      "SF7": 36.2043072,
+      "SF12": 172.19936639999997
+    },
+    "accelerometer_j_per_day": 0.23328,
+    "joules_per_day": {
+      "SF7": {
+        "fixed every 60 s": 52.13,
+        "fixed every 15 min": 3.48,
+        "motion-gated (threshold)": 5.16,
+        "motion-gated (cnn_int8)": 10.9
+      },
+      "SF12": {
+        "fixed every 60 s": 247.97,
+        "fixed every 15 min": 16.53,
+        "motion-gated (threshold)": 23.65,
+        "motion-gated (cnn_int8)": 50.97
+      }
+    }
+  },
+  "machine": {
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "python": "3.13.5"
+  }
+}
